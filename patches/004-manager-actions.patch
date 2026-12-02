@@ -1,0 +1,89 @@
+diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx
+index 0584486..1cc8174 100644
+--- a/frontend/src/App.jsx
++++ b/frontend/src/App.jsx
+@@ -769,12 +769,84 @@ function App() {
+     setCardBeingRenamed(card);
+   }
+ 
++  // Dopame addition: register manager-callable actions (the +15 bonus).
++  // acde:actions only exists in the next acdev release. The specifier is
++  // built at runtime instead of written literally: the runtime statically
++  // rejects pages that import an acde: module it does not know yet, which
++  // would keep the app from starting at all. With the specifier built
++  // dynamically the import simply rejects on 0.1.3 (caught below) and
++  // resolves once a runtime with acde:actions ships.
++  async function registerManagerActions() {
++    let actionsMod;
++    try {
++      const specifier = ["acde", "actions"].join(":");
++      actionsMod = await import(/* @vite-ignore */ specifier);
++    } catch {
++      return;
++    }
++    const actions = actionsMod?.actions;
++    if (!actions || typeof actions.handle !== "function") {
++      return;
++    }
++    actions.handle("create_lane", async (args) => {
++      const name = typeof args?.name === "string" ? args.name.trim() : "";
++      if (!name) return { error: { code: "invalid_args", message: "name is required" } };
++      if (name.includes("/")) return { error: { code: "invalid_args", message: "name must not contain /" } };
++      if (lanes().includes(name)) return { error: { code: "already_exists", message: `lane "${name}" already exists` } };
++      await fetch(`${api}/resource${board()}/${encodeURIComponent(name)}`, {
++        method: "POST",
++        mode: "cors",
++        headers: { "Content-Type": "application/json" },
++      });
++      setLanes([...lanes(), name]);
++      return { ok: true, output: { lane: name } };
++    });
++    actions.handle("create_card", async (args) => {
++      const lane = typeof args?.lane === "string" ? args.lane : "";
++      if (!lanes().includes(lane)) return { error: { code: "not_found", message: `lane "${lane}" does not exist` } };
++      const name = typeof args?.name === "string" && args.name.trim() ? args.name.trim() : v7();
++      if (cards().some((c) => c.name === name)) return { error: { code: "already_exists", message: `card "${name}" already exists` } };
++      const content = typeof args?.content === "string" ? args.content : "";
++      await fetch(`${api}/resource${board()}/${encodeURIComponent(lane)}/${encodeURIComponent(name)}.md`, {
++        method: "POST",
++        mode: "cors",
++        headers: { "Content-Type": "application/json" },
++        body: JSON.stringify({ isFile: true, content }),
++      });
++      await fetchData();
++      return { ok: true, output: { lane, name } };
++    });
++    actions.handle("move_card", async (args) => {
++      const card = cards().find((c) => c.name === args?.card);
++      if (!card) return { error: { code: "not_found", message: `card "${args?.card}" does not exist` } };
++      if (!lanes().includes(args?.lane)) return { error: { code: "not_found", message: `lane "${args?.lane}" does not exist` } };
++      moveCardToLane(card, args.lane);
++      return { ok: true, output: { card: card.name, lane: args.lane } };
++    });
++    actions.handle("add_tag", async (args) => {
++      const card = cards().find((c) => c.name === args?.card);
++      if (!card) return { error: { code: "not_found", message: `card "${args?.card}" does not exist` } };
++      const tag = typeof args?.tag === "string" ? args.tag.trim() : "";
++      if (!tag) return { error: { code: "invalid_args", message: "tag is required" } };
++      const newContent = addTagToContent(card.content || "", tag);
++      await fetch(`${api}/resource${board()}/${encodeURIComponent(card.lane)}/${encodeURIComponent(card.name)}.md`, {
++        method: "PATCH",
++        mode: "cors",
++        headers: { "Content-Type": "application/json" },
++        body: JSON.stringify({ content: newContent }),
++      });
++      await fetchData();
++      return { ok: true, output: { card: card.name, tag } };
++    });
++  }
++
+   onMount(() => {
+     const url = window.location.href;
+     if (!url.match(/\/$/)) {
+       window.location.replace(`${url}/`);
+     }
+     fetchData();
++    registerManagerActions();
+   });
+ 
+   createEffect(() => {

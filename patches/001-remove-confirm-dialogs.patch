@@ -1,0 +1,39 @@
+diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx
+index 0584486..b71008f 100644
+--- a/frontend/src/App.jsx
++++ b/frontend/src/App.jsx
+@@ -1167,11 +1167,11 @@ function App() {
+         }
+         break;
+ 
+-      case 'd': // Delete card (with confirmation)
++      case 'd': // Delete card
+         e.preventDefault();
+         if (focusedCardId()) {
+           const card = cards().find(c => c.name === focusedCardId());
+-          if (card && confirm(`Delete card "${card.name}"?`)) {
++          if (card) {
+             // Find cards in the same lane for next focus
+             const currentLaneCards = getCardsFromLane(card.lane);
+             const currentIndexInLane = currentLaneCards.findIndex(c => c.name === focusedCardId());
+diff --git a/frontend/src/components/bulk-operations-toolbar.jsx b/frontend/src/components/bulk-operations-toolbar.jsx
+index 4ae8582..dae86e0 100644
+--- a/frontend/src/components/bulk-operations-toolbar.jsx
++++ b/frontend/src/components/bulk-operations-toolbar.jsx
+@@ -108,12 +108,10 @@ export function BulkOperationsToolbar(props) {
+   }
+ 
+   function handleDelete() {
+-    const confirmed = window.confirm(
+-      props.t()(props.selectedCount !== 1 ? 'bulk.deleteConfirm_plural' : 'bulk.deleteConfirm')
+-    );
+-    if (confirmed) {
+-      props.onDelete();
+-    }
++    // Dopame OS has no user-clickable confirm() dialog (it always answers
++    // false), so delete directly. Selection mode already scopes the action
++    // to the explicitly selected cards.
++    props.onDelete();
+   }
+ 
+   createEffect(() => {

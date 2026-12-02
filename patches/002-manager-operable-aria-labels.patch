@@ -1,0 +1,78 @@
+diff --git a/frontend/src/components/card-name.jsx b/frontend/src/components/card-name.jsx
+index 3539e0a..19e85ae 100644
+--- a/frontend/src/components/card-name.jsx
++++ b/frontend/src/components/card-name.jsx
+@@ -59,6 +59,7 @@ export function CardName(props) {
+ 				<button
+ 					type="button"
+ 					title={props.t()('cardName.showOptions')}
++					aria-label={props.t()('cardName.showOptions')}
+ 					class="small"
+ 					popoverTarget={`${props.name}-card-options`}
+ 					onClick={handleClickCardOptions}
+diff --git a/frontend/src/components/header.jsx b/frontend/src/components/header.jsx
+index 012adde..96966ac 100644
+--- a/frontend/src/components/header.jsx
++++ b/frontend/src/components/header.jsx
+@@ -29,6 +29,7 @@ export function Header(props) {
+         <select
+           onChange={props.onTagChange}
+           value={props.filteredTag || "none"}
++          aria-label={props.t()('header.filterByTag')}
+         >
+           <option value="none">{props.t()('header.filterNone')}</option>
+           <For each={props.tagOptions}>
+@@ -43,13 +44,14 @@ export function Header(props) {
+     <header class="app-header">
+       <input
+         placeholder={props.t()('header.searchPlaceholder')}
++        aria-label={props.t()('header.searchPlaceholder')}
+         type="text"
+         onInput={(e) => props.onSearchChange(e.target.value)}
+         class="search-input"
+       />
+       <div class="app-header__group-item">
+         <div class="app-header__group-item-label">{props.t()('header.sortBy')}:</div>
+-        <select onChange={props.onSortChange} value={props.sort}>
++        <select onChange={props.onSortChange} value={props.sort} aria-label={props.t()('header.sortBy')}>
+           <option value="none">{props.t()('header.sort.manually')}</option>
+           <option value="name:asc">{props.t()('header.sort.nameAsc')}</option>
+           <option value="name:desc">{props.t()('header.sort.nameDesc')}</option>
+@@ -66,7 +68,7 @@ export function Header(props) {
+       </div>
+       <div class="app-header__group-item">
+         <div class="app-header__group-item-label">{props.t()('header.viewMode')}:</div>
+-        <select onChange={props.onViewModeChange} value={props.viewMode}>
++        <select onChange={props.onViewModeChange} value={props.viewMode} aria-label={props.t()('header.viewMode')}>
+           <option value="extended">{props.t()('header.view.extended')}</option>
+           <option value="regular">{props.t()('header.view.regular')}</option>
+           <option value="compact">{props.t()('header.view.compact')}</option>
+@@ -89,7 +91,7 @@ export function Header(props) {
+       </button>
+       <div class="app-header__group-item">
+         <div class="app-header__group-item-label">{props.t()('header.locale')}:</div>
+-        <select onChange={props.onLocaleChange} value={props.locale}>
++        <select onChange={props.onLocaleChange} value={props.locale} aria-label={props.t()('header.locale')}>
+           <option value="en">English</option>
+           <option value="es">Español</option>
+         </select>
+diff --git a/frontend/src/components/lane-name.jsx b/frontend/src/components/lane-name.jsx
+index 3f65c01..114f41f 100644
+--- a/frontend/src/components/lane-name.jsx
++++ b/frontend/src/components/lane-name.jsx
+@@ -68,6 +68,7 @@ export function LaneName(props) {
+ 				<button
+ 					type="button"
+ 					title={props.t()('laneName.createCard')}
++					aria-label={props.t()('laneName.createCard')}
+ 					class="small"
+ 					onClick={() => props.onCreateNewCardBtnClick()}
+ 				>
+@@ -76,6 +77,7 @@ export function LaneName(props) {
+ 				<button
+ 					type="button"
+ 					title={props.t()('laneName.showOptions')}
++					aria-label={props.t()('laneName.showOptions')}
+ 					class="small"
+ 					popoverTarget={`${props.name}-lane-options`}
+ 					onClick={handleOptionsBtnClick}

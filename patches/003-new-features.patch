@@ -1,0 +1,178 @@
+diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx
+index b71008f..bc000d3 100644
+--- a/frontend/src/App.jsx
++++ b/frontend/src/App.jsx
+@@ -38,6 +38,8 @@ function App() {
+     name: "sortDirection",
+   });
+   const [search, setSearch] = createSignal("");
++  // Dopame addition: show only cards whose due date is before today.
++  const [showOverdueOnly, setShowOverdueOnly] = createSignal(false);
+   const [filteredTag, setFilteredTag] = makePersisted(createSignal(null), {
+     storage: localStorage,
+     name: "filteredTag",
+@@ -350,6 +352,36 @@ function App() {
+     setCards(cardsWithoutDeletedCard);
+   }
+ 
++  // Dopame addition: copy a card (same content, tags and due date) under a
++  // new unique name in the same lane.
++  async function duplicateCard(card) {
++    const newCards = structuredClone(cards());
++    const copySuffix = t()("cardName.copySuffix");
++    let newName = `${card.name} (${copySuffix})`;
++    let copyIndex = 2;
++    while (newCards.some((c) => c.name === newName)) {
++      newName = `${card.name} (${copySuffix} ${copyIndex})`;
++      copyIndex++;
++    }
++    await fetch(`${api}/resource${board()}/${encodeURIComponent(card.lane)}/${encodeURIComponent(newName)}.md`, {
++      method: "POST",
++      mode: "cors",
++      headers: { "Content-Type": "application/json" },
++      body: JSON.stringify({ isFile: true, content: card.content || "" }),
++    });
++    const newCard = {
++      lane: card.lane,
++      name: newName,
++      content: card.content || "",
++      tags: card.tags ? structuredClone(card.tags) : [],
++      dueDate: card.dueDate || "",
++      lastUpdated: new Date().toISOString(),
++      createdAt: new Date().toISOString(),
++    };
++    newCards.unshift(newCard);
++    setCards(newCards);
++  }
++
+   function moveCardToLane(card, newLane) {
+     // Move card to a different lane (used for keyboard shortcuts) by reusing
+     // the existing handleCardsSortChange logic used by drag-and-drop.
+@@ -758,6 +790,13 @@ function App() {
+             ?.map((tag) => tag.name?.toLowerCase())
+             .includes(filteredTag().toLowerCase())
+       )
++      .filter(
++        (card) =>
++          !showOverdueOnly() ||
++          (card.dueDate &&
++            card.dueDate.slice(0, 10) <
++              new Date().toISOString().slice(0, 10))
++      )
+   );
+ 
+   function getCardsFromLane(lane) {
+@@ -1224,6 +1263,8 @@ function App() {
+       <Header
+         search={search()}
+         onSearchChange={setSearch}
++        showOverdueOnly={showOverdueOnly()}
++        onOverdueOnlyChange={setShowOverdueOnly}
+         sort={sort() === "none" ? "none" : `${sort()}:${sortDirection()}`}
+         onSortChange={handleSortSelectOnChange}
+         tagOptions={tagsOptions().map((option) => option.name)}
+@@ -1366,8 +1407,12 @@ function App() {
+                             <CardName
+                               name={card.name}
+                               hasContent={!!card.content}
++                              lane={card.lane}
++                              lanes={lanes()}
+                               onRenameBtnClick={() => startRenamingCard(card)}
+                               onDelete={() => deleteCard(card)}
++                              onDuplicate={() => duplicateCard(card)}
++                              onMoveToLane={(lane) => moveCardToLane(card, lane)}
+                               onClick={() =>
+                                 navigate(
+                                   `${basePath()}${board()}/${encodeURIComponent(card.name)}.md`
+diff --git a/frontend/src/components/card-name.jsx b/frontend/src/components/card-name.jsx
+index 19e85ae..3c8c482 100644
+--- a/frontend/src/components/card-name.jsx
++++ b/frontend/src/components/card-name.jsx
+@@ -9,8 +9,12 @@ import { IconEllipsisVertical } from '@stackoverflow/stacks-icons/icons'
+  * @param {Object} props
+  * @param {string} props.name
+  * @param {boolean} props.hasContent
++ * @param {string} props.lane
++ * @param {string[]} props.lanes
+  * @param {Function} props.onRenameBtnClick
+  * @param {Function} props.onDelete
++ * @param {Function} props.onDuplicate
++ * @param {Function} props.onMoveToLane
+  * @param {Function} props.t
+  */
+ export function CardName(props) {
+@@ -29,6 +33,13 @@ export function CardName(props) {
+ 
+ 	const menuOptions = createMemo(() => [
+ 		{ label: props.t()('cardName.rename'), onClick: startRenamingCard },
++		{ label: props.t()('cardName.duplicate'), onClick: () => props.onDuplicate?.() },
++		...(props.lanes || [])
++			.filter((lane) => lane !== props.lane)
++			.map((lane) => ({
++				label: `${props.t()('cardName.moveTo')} ${lane}`,
++				onClick: () => props.onMoveToLane?.(lane),
++			})),
+ 		{
+ 			label: props.t()('cardName.delete'),
+ 			onClick: props.onDelete,
+diff --git a/frontend/src/components/header.jsx b/frontend/src/components/header.jsx
+index 96966ac..e54c328 100644
+--- a/frontend/src/components/header.jsx
++++ b/frontend/src/components/header.jsx
+@@ -5,6 +5,8 @@ import { createEffect, createMemo, createSignal, onMount, For } from "solid-js";
+  * @param {Object} props
+  * @param {string} props.sort
+  * @param {string} props.search
++ * @param {boolean} props.showOverdueOnly
++ * @param {Function} props.onOverdueOnlyChange
+  * @param {string} props.filteredTag
+  * @param {string[]} props.tagOptions
+  * @param {Function} props.onSearchChange
+@@ -66,6 +68,15 @@ export function Header(props) {
+       <div class="app-header__group-item">
+         {filterSelect()}
+       </div>
++      <label class="app-header__group-item">
++        <input
++          type="checkbox"
++          checked={props.showOverdueOnly}
++          onChange={(e) => props.onOverdueOnlyChange?.(e.target.checked)}
++          aria-label={props.t()('header.overdueOnly')}
++        />
++        {props.t()('header.overdueOnly')}
++      </label>
+       <div class="app-header__group-item">
+         <div class="app-header__group-item-label">{props.t()('header.viewMode')}:</div>
+         <select onChange={props.onViewModeChange} value={props.viewMode} aria-label={props.t()('header.viewMode')}>
+diff --git a/frontend/src/i18n/locales/en.js b/frontend/src/i18n/locales/en.js
+index 76f1286..7609de3 100644
+--- a/frontend/src/i18n/locales/en.js
++++ b/frontend/src/i18n/locales/en.js
+@@ -9,9 +9,10 @@ export default {
+ 		viewMode: "View mode",
+ 		view: { extended: "Extended", regular: "Regular", compact: "Compact", tight: "Tight" },
+ 		newLane: "New lane", selectCards: "Select cards", exitSelection: "Exit selection", locale: "Language",
++		overdueOnly: "Overdue only",
+ 	},
+ 	card: { due: "Due {{date}}" },
+-	cardName: { rename: "Rename", delete: "Delete", showOptions: "Show options" },
++	cardName: { rename: "Rename", delete: "Delete", showOptions: "Show options", duplicate: "Duplicate", copySuffix: "copy", moveTo: "Move to" },
+ 	laneName: { rename: "Rename", deleteCard: "Delete card", deleteLane: "Delete lane", createCard: "Create card", showOptions: "Show options" },
+ 	expandedCard: {
+ 		addTag: "Add tag", changeColor: "Change color", deleteTag: "Delete tag", dueDate: "Due date",
+diff --git a/frontend/src/i18n/locales/es.js b/frontend/src/i18n/locales/es.js
+index c7670bf..fd466a7 100644
+--- a/frontend/src/i18n/locales/es.js
++++ b/frontend/src/i18n/locales/es.js
+@@ -9,9 +9,10 @@ export default {
+ 		viewMode: "Modo de vista",
+ 		view: { extended: "Extendido", regular: "Regular", compact: "Compacto", tight: "Ajustado" },
+ 		newLane: "Nueva columna", selectCards: "Seleccionar tarjetas", exitSelection: "Salir de selección", locale: "Idioma",
++		overdueOnly: "Solo vencidas",
+ 	},
+ 	card: { due: "Vencimiento {{date}}" },
+-	cardName: { rename: "Renombrar", delete: "Eliminar", showOptions: "Mostrar opciones" },
++	cardName: { rename: "Renombrar", delete: "Eliminar", showOptions: "Mostrar opciones", duplicate: "Duplicar", copySuffix: "copia", moveTo: "Mover a" },
+ 	laneName: { rename: "Renombrar", deleteCard: "Eliminar tarjeta", deleteLane: "Eliminar columna", createCard: "Crear tarjeta", showOptions: "Mostrar opciones" },
+ 	expandedCard: {
+ 		addTag: "Agregar etiqueta", changeColor: "Cambiar color", deleteTag: "Eliminar etiqueta", dueDate: "Fecha de vencimiento",
