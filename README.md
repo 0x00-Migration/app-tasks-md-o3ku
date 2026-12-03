@@ -11,6 +11,14 @@ data lives in the app data directory as plain `.md` files.
 Original license: MIT (see `upstream/LICENSE`, also copied to `LICENSE` at the
 repo root).
 
+## Install
+
+Install the package built from this repo on Dopame OS — the CI
+`package-<sha>` artifact, or run `acdev check` then `acdev build` locally.
+Nothing else to install or configure: the backend is bundled into the
+package, and the app data directory (`config/`, `tasks/`) is created on
+first run. No accounts, no network access, no manual commands.
+
 ## What changed and why
 
 The upstream project is kept unmodified in `upstream/` (git submodule, pinned
@@ -59,10 +67,13 @@ Other migration work (in this repo, not patches):
 
 ## Services
 
-No services are bundled and none are installed on site.
+No external services are bundled or installed on site: the only service is
+the app's own backend (below), which is bundled into the package and runs
+inside the app.
 
 - **Backend**: the upstream Koa server, bundled into `.acde/backend/server.js`
-  and run by Bun. It serves the board API under `/_api` (lanes/cards as
+  and run by the backend runtime (Bun on acdev 0.1.3 — see Known issues for
+  acdev 2.x). It serves the board API under `/_api` (lanes/cards as
   `resource`, tags, sort order, image upload) and serves uploaded images and
   the seeded stylesheet. It opens no TCP port of its own: the runtime maps
   its `listen()` to the app's private Unix socket, and only the app's own
@@ -144,13 +155,28 @@ and return `{ ok: true, output }` on success or
 `{ error: { code, message } }` on failure. All four cover core-function
 items, so the +15 callable bonus applies once the feature ships.
 
-Status: the `acde:actions` module ships with the **next** acdev release; this
-repo was built against acdev 0.1.3, which does not have it yet. The
-declarations are in place, the handlers are written, and on 0.1.3 the
-dynamic import rejects and the app runs normally without them (verified:
-`acdev dev --headless` starts the app and the backend with no error). No
-change is needed when the next release lands — the import resolves and the
-handlers register.
+Status: `acde:actions` shipped with acdev 2.x (current 2.0.7), and the
+handlers are written; on 0.1.3 the dynamic import rejects and the app runs
+normally without them. One caveat, verified on local builds with both 0.1.3
+and 2.0.7: the built package manifest (`.acde/package.json`) does not carry
+the `actions` declarations — they live in `acde.config.jsonc`, and the
+handler names are registered from the page — so whether the manager can call
+them depends on how the acceptance tooling discovers actions.
+
+## Known issues
+
+- **Backend on acdev 2.x:** the backend is a Node.js program (the upstream
+  Koa server, bundled by esbuild). It runs under Bun on acdev 0.1.3
+  (verified), but it cannot start under the acde 2.x runtime, which does not
+  provide Node.js builtins: the bundled server imports `node:fs/promises`
+  and requires `node:module`, and running it under 2.0.7 fails with
+  `TypeError: libacde: 'node:module' is Node's; acde has no Node`. The 2.0.7
+  build itself warns about this (`backend cannot import node:fs/promises`).
+  If acceptance packs with 0.1.3 this does not apply; if it packs with 2.x,
+  the board's API will not respond. There is no in-repo fix: the backend
+  entry has no runtime switch in `acde.config.jsonc`, and the upstream
+  server cannot run without Node.js APIs.
+- **Actions in the built manifest:** see the 总管 status note above.
 
 ## AI tools used
 
