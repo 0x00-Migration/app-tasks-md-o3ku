@@ -41,27 +41,46 @@ Other migration work (in this repo, not patches):
   point is the repo-root `index.html`, which loads the upstream frontend
   sources. `acdev` invokes the Vite build with the project root, so the root
   config does not set `root`.
-- `src/server.ts` — backend entry. It creates `config/` and `tasks/` under
-  the app data directory (`ACDE_APP_DATA`), seeds
-  `config/stylesheets/custom.css` (adwaita theme, mirroring the Docker
-  entrypoint), sets `CONFIG_DIR`/`TASKS_DIR`, then starts the upstream Koa
-  server (`upstream/backend/server.js`). The server listens on `PORT`; the
-  runtime rewrites `listen()` to the app's private socket.
-- `package.json` — one install for the whole repo: the upstream frontend and
-  backend dependencies (exact versions from the upstream lockfiles), plus the
+- `src/server.ts` — backend entry for acdev 2.0.7: a native acde backend,
+  a default export with a `fetch(request)` handler (no `listen()`, no Node,
+  no Bun). It uses `acde:backend` (`info` + the `data` file API) to serve
+  the same board API the frontend already calls same-origin
+  (`/_api/resource`, `/_api/tags`, `/_api/sort`, `/_api/image`,
+  `/_api/title`) over the same on-disk layout (`tasks/<lane>/<card>.md`,
+  `config/tags.json`, `config/sort.json`, `config/images/`). The upstream
+  Koa server is NOT used on this branch: the acde backend API has
+  read/write/mkdir/list only — no delete, no rename, no stat — so deletes
+  and renames are implemented with tombstones (see Known issues), and
+  `lastUpdated`/`createdAt` are always null. The backend is configured
+  with `lifetime: "app"`, so a page reload does not restart it. The old
+  Koa/Bun backend is preserved on branch `acdev-0.1.3`.
+- `package.json` — one install for the whole repo: the upstream frontend
+  dependencies (exact versions from the upstream lockfiles), plus the
   editor dependencies the frontend imports through the nested
-  `Stacks-Editor` submodule (ProseMirror, markdown-it, …). Two deliberate
+  `Stacks-Editor` submodule (ProseMirror, markdown-it, …). The backend no
+  longer uses Node packages — it is a native acde module — so the Koa stack
+  (`koa`, `@koa/*`, `koa-bodyparser`, `koa-mount`, `koa-static`) was dropped
+  on this branch (it lives on in `upstream/backend/` and on the
+  `acdev-0.1.3` branch). Two deliberate
   deviations from the upstream lockfiles: `solid-js` 1.9.20 (the upstream
   range `^1.6.10` resolves to it on a fresh install; 1.9.6 lacks the
   `setStyleProperty` export the current Solid compiler emits) and
   `babel-preset-solid` pinned to 1.9.6 (the upstream lockfile version).
   Dropped: `vite-plugin-pwa` and the `stacks-editor` file dependency (nothing
   imports it by bare specifier; the editor is imported by relative path).
-- `acde.config.jsonc` — app id `tasks-md`, backend entry `src/server.ts`,
-  manager-callable action declarations (see 总管).
+- `acde.config.jsonc` — app id `tasks-md`, entry `index.html`, backend
+  entry `src/server.ts` with `lifetime: "app"`, manager-callable action
+  declarations (see 总管). Note: the explicit `"entry"` is required — with
+  no entry, `acdev check` misclassifies `src/server.ts` and rejects the
+  `acde:backend` import. The bundled `acde.config.schema.json` is the
+  2.0.7 template schema (the old one predates `actions`/`lifetime`). The
+  SDK is kept in the project as `.acde-sdk` (copied from the installed
+  acdev 2.0.7, as `acdev new` does); `package.json` references it as
+  `file:./.acde-sdk`.
 - `.github/workflows/check.yml` — checkout with `submodules: recursive`, so
   CI also fetches the nested `Stacks-Editor` submodule (imported by relative
-  path from the card editor).
+  path from the card editor). It pins `ACDEV_VERSION: 2.0.7` (the 0.1.3
+  installer is broken with the current install.sh).
 - `LICENSE` — copy of the upstream MIT license. `icon.svg` — the upstream
   logo.
 
@@ -71,12 +90,12 @@ No external services are bundled or installed on site: the only service is
 the app's own backend (below), which is bundled into the package and runs
 inside the app.
 
-- **Backend**: the upstream Koa server, bundled into `.acde/backend/server.js`
-  and run by the backend runtime (Bun on acdev 0.1.3 — see Known issues for
-  acdev 2.x). It serves the board API under `/_api` (lanes/cards as
-  `resource`, tags, sort order, image upload) and serves uploaded images and
-  the seeded stylesheet. It opens no TCP port of its own: the runtime maps
-  its `listen()` to the app's private Unix socket, and only the app's own
+- **Backend**: a native acde backend (`src/server.ts`), compiled into
+  `.acde/backend/src/server.mjs` and run by the acde runtime — no Node, no
+  Bun, no Koa. It serves the board API under `/_api` (lanes/cards as
+  `resource`, tags, sort order, image upload) and serves uploaded images.
+  It opens no port and calls no `listen()`: the runtime routes the app's
+  same-origin fetches to its `fetch()` handler, and only the app's own
   pages can reach it. The pages call it same-origin (`fetch('/_api/...')`).
 - **Data**: plain files under the app data directory — `tasks/<lane>/<card>.md`
   (one file per card, content is the card's Markdown, tags as `[tag:name]`,
@@ -88,8 +107,9 @@ inside the app.
 
 1. **新建、重命名、删除看板列**
    Click "New lane" in the header → a new lane appears (rename it inline).
-   Open a lane's "⋮" menu → "Rename" / "Delete lane". Deleting a lane removes
-   its folder under `tasks/`.
+   Open a lane's "⋮" menu → "Rename" / "Delete lane". Deleting a lane
+   removes it from the board; the folder stays on disk as a tombstone (the
+   backend data API cannot delete — see Known issues).
 2. **新建卡片并拖到别的列，重开应用后位置不丢**
    Click a lane's "+" → a new card is created (rename it inline). Drag the
    card to another lane. Close the app and reopen it: the card is still in
@@ -156,27 +176,43 @@ and return `{ ok: true, output }` on success or
 items, so the +15 callable bonus applies once the feature ships.
 
 Status: `acde:actions` shipped with acdev 2.x (current 2.0.7), and the
-handlers are written; on 0.1.3 the dynamic import rejects and the app runs
-normally without them. One caveat, verified on local builds with both 0.1.3
-and 2.0.7: the built package manifest (`.acde/package.json`) does not carry
-the `actions` declarations — they live in `acde.config.jsonc`, and the
-handler names are registered from the page — so whether the manager can call
-them depends on how the acceptance tooling discovers actions.
+handlers are written. Verified on a local 2.0.7 build: the built package
+manifest (`.acde/package.json`) DOES carry all four `actions` declarations
+(the 0.1.3 build dropped them). The remaining unknown is whether the
+manager actually calls them at acceptance — `acdev action` is not
+implemented in this 2.0.7 CLI, so the call path cannot be exercised locally.
 
 ## Known issues
 
-- **Backend on acdev 2.x:** the backend is a Node.js program (the upstream
-  Koa server, bundled by esbuild). It runs under Bun on acdev 0.1.3
-  (verified), but it cannot start under the acde 2.x runtime, which does not
-  provide Node.js builtins: the bundled server imports `node:fs/promises`
-  and requires `node:module`, and running it under 2.0.7 fails with
-  `TypeError: libacde: 'node:module' is Node's; acde has no Node`. The 2.0.7
-  build itself warns about this (`backend cannot import node:fs/promises`).
-  If acceptance packs with 0.1.3 this does not apply; if it packs with 2.x,
-  the board's API will not respond. There is no in-repo fix: the backend
-  entry has no runtime switch in `acde.config.jsonc`, and the upstream
-  server cannot run without Node.js APIs.
-- **Actions in the built manifest:** see the 总管 status note above.
+- **Deletes and renames leave tombstones on disk.** The acde backend data
+  API (`acde:backend`) has `readFile`/`writeFile`/`mkdir`/`list` only — no
+  delete, no rename. Deleting a card overwrites its `.md` file with a
+  tombstone marker; deleting a lane writes a `.acde-deleted` marker file in
+  it; renames copy the content and tombstone the old path. The board hides
+  tombstoned entries, so behaviour matches the original, but deleted files
+  are not reclaimed from the data directory. A lane named `*.md` is treated
+  as a card by the rename/delete routing (lanes are detected by suffix).
+- **No file times.** There is no stat API, so `lastUpdated`/`createdAt`
+  are always null in API responses. The page tolerates missing values, but
+  sorting by last-updated or creation date degrades to insertion order.
+- **Image upload relies on `Request.formData()`.** Verified in Bun, not yet
+  in the real acde backend context (the backend handler receives a standard
+  web `Request`; the official template uses `Response`/`URL`, so the web
+  APIs are expected to be present).
+- **Packaged-app run not yet verified on real Dopame OS.** `acdev check`
+  and `acdev build` pass on 2.0.7, and the backend logic is verified at API
+  level (38 checks: all four core items, tags, sort, image upload, rename
+  and delete flows, reload persistence). But the packaged app has not been
+  launched in a real session here: this VM has no display, `acdev run`
+  cannot exercise backend modules (they are only granted `acde:backend`
+  inside an app session), and the Simular box / Dopame guest paths were
+  unavailable. The old 0.1.3 backend is preserved on branch `acdev-0.1.3`.
+- **`acdev check` needs an explicit entry.** With no `"entry"` in
+  `acde.config.jsonc`, check misclassifies `src/server.ts` and rejects the
+  `acde:backend` import (`acde:backend is not a system module`); adding
+  `"entry": "index.html"` fixes it. `acdev sdk update` is documented but
+  not implemented in this 2.0.7 CLI, so `.acde-sdk` was copied from the
+  installed SDK by hand.
 
 ## AI tools used
 
