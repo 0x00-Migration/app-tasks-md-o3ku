@@ -14,9 +14,9 @@
   "backend": { "entry": "src/server.ts" },
   // actions: manager-callable functions (the +15 bonus). Declared here per
   // the player guide; the handlers live in upstream/frontend/src/App.jsx and
-  // are registered through a dynamic import of acde:actions, which only
-  // exists from the next acdev release — on 0.1.3 the import fails
-  // gracefully and the app works normally.
+  // are registered through a dynamic import of acde:actions, which exists
+  // on acdev 1.2.3 (verified in its SDK) — the handlers load and the app
+  // works normally.
   "actions": [
     {
       "name": "create_lane",
