@@ -25,6 +25,13 @@ jobs:
           persist-credentials: false
           submodules: recursive
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      # The 2.x acdev binary links GStreamer/PipeWire, which the stock
+      # ubuntu-24.04 runner image does not ship; without them even
+      # `acdev --version` fails to start (libgstvideo-1.0.so.0).
+      - name: Install acdev system libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 libpipewire-0.3-0 liborc-0.4-0
       - name: Install acdev
         run: |
           curl -fsSL https://pkgs.dopame.ai/acdev/install.sh | sh -s -- --version "$ACDEV_VERSION" --no-modify-path
