@@ -1,0 +1,88 @@
+diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx
+index be8dec1..0b9fb05 100644
+--- a/frontend/src/App.jsx
++++ b/frontend/src/App.jsx
+@@ -806,6 +806,23 @@ function App() {
+       )
+   );
+ 
++  // Dopame addition: board totals for the stats row. Counts cover all
++  // cards on the board, not just the filtered view. "Today" uses the same
++  // UTC date comparison as the overdue-only filter.
++  const boardStats = createMemo(() => {
++    const allCards = cards();
++    const today = new Date().toISOString().slice(0, 10);
++    return {
++      total: allCards.length,
++      overdue: allCards.filter(
++        (card) => card.dueDate && card.dueDate.slice(0, 10) < today
++      ).length,
++      dueToday: allCards.filter(
++        (card) => card.dueDate && card.dueDate.slice(0, 10) === today
++      ).length,
++    };
++  });
++
+   function getCardsFromLane(lane) {
+     return filteredCards().filter((card) => card.lane === lane);
+   }
+@@ -1368,6 +1385,11 @@ function App() {
+         locale={locale()}
+         onLocaleChange={(e) => setLocale(e.target.value)}
+       />
++      <div class="board-stats">
++        <span>{t()('stats.total')}: <strong>{boardStats().total}</strong></span>
++        <span>{t()('stats.overdue')}: <strong>{boardStats().overdue}</strong></span>
++        <span>{t()('stats.dueToday')}: <strong>{boardStats().dueToday}</strong></span>
++      </div>
+       <Show when={selectionMode()}>
+         <BulkOperationsToolbar
+           selectedCount={selectedCards().size}
+diff --git a/frontend/src/i18n/locales/en.js b/frontend/src/i18n/locales/en.js
+index 1b63b3b..56e69db 100644
+--- a/frontend/src/i18n/locales/en.js
++++ b/frontend/src/i18n/locales/en.js
+@@ -12,6 +12,7 @@ export default {
+ 		overdueOnly: "Overdue only",
+ 		themeDark: "Dark mode", themeLight: "Light mode", themeToggle: "Toggle theme",
+ 	},
++	stats: { total: "Cards", overdue: "Overdue", dueToday: "Due today" },
+ 	card: { due: "Due {{date}}" },
+ 	cardName: { rename: "Rename", delete: "Delete", showOptions: "Show options", duplicate: "Duplicate", copySuffix: "copy", moveTo: "Move to" },
+ 	laneName: { rename: "Rename", deleteCard: "Delete card", deleteLane: "Delete lane", createCard: "Create card", showOptions: "Show options" },
+diff --git a/frontend/src/i18n/locales/es.js b/frontend/src/i18n/locales/es.js
+index e210e56..18f2afc 100644
+--- a/frontend/src/i18n/locales/es.js
++++ b/frontend/src/i18n/locales/es.js
+@@ -12,6 +12,7 @@ export default {
+ 		overdueOnly: "Solo vencidas",
+ 		themeDark: "Modo oscuro", themeLight: "Modo claro", themeToggle: "Cambiar tema",
+ 	},
++	stats: { total: "Tarjetas", overdue: "Vencidas", dueToday: "Vencen hoy" },
+ 	card: { due: "Vencimiento {{date}}" },
+ 	cardName: { rename: "Renombrar", delete: "Eliminar", showOptions: "Mostrar opciones", duplicate: "Duplicar", copySuffix: "copia", moveTo: "Mover a" },
+ 	laneName: { rename: "Renombrar", deleteCard: "Eliminar tarjeta", deleteLane: "Eliminar columna", createCard: "Crear tarjeta", showOptions: "Mostrar opciones" },
+diff --git a/frontend/src/stylesheets/index.css b/frontend/src/stylesheets/index.css
+index 5f05fae..a88eab1 100644
+--- a/frontend/src/stylesheets/index.css
++++ b/frontend/src/stylesheets/index.css
+@@ -966,3 +966,19 @@ body.theme-dark {
+   --color-alt-6: #613583;
+   --color-alt-7: #1a5fb4;
+ }
++
++/* Dopame addition: board stats row under the header. */
++.board-stats {
++  display: flex;
++  gap: 16px;
++  flex-wrap: wrap;
++  padding: 8px 24px;
++  font-size: 0.85rem;
++  color: var(--color-foreground);
++  background: var(--color-background-1);
++  border-bottom: 1px solid var(--color-background-4);
++}
++
++.board-stats strong {
++  font-weight: 600;
++}

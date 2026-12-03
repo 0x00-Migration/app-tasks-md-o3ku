@@ -1,0 +1,172 @@
+diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx
+index 0b9fb05..c7911b0 100644
+--- a/frontend/src/App.jsx
++++ b/frontend/src/App.jsx
+@@ -67,6 +67,10 @@ function App() {
+   const [focusedLaneIndex, setFocusedLaneIndex] = createSignal(null);
+   const [hasAutoFocusedFirstCard, setHasAutoFocusedFirstCard] = createSignal(false);
+   const [showHelpDialog, setShowHelpDialog] = createSignal(false);
++  // Dopame addition: last deleted card(s), for the undo toast. Session-only;
++  // a new delete replaces the pending undo.
++  const [undoNotice, setUndoNotice] = createSignal(null);
++  let undoTimer = null;
+   const { t, locale, setLocale } = useI18n();
+   const location = useLocation();
+   const navigate = useNavigate();
+@@ -347,7 +351,70 @@ function App() {
+     startRenamingCard(cards()[0]);
+   }
+ 
++  // Dopame addition: show the "deleted — Undo" toast for ~5 seconds. The
++  // delete itself is unchanged: the card leaves the board immediately.
++  function showUndoNotice(deletedCards) {
++    if (undoTimer) {
++      clearTimeout(undoTimer);
++    }
++    setUndoNotice({ cards: deletedCards });
++    undoTimer = setTimeout(() => {
++      setUndoNotice(null);
++      undoTimer = null;
++    }, 5000);
++  }
++
++  // Dopame addition: re-create the deleted card(s) with their previous
++  // title, content, tags and due date, in the same lane. Mirrors the
++  // duplicate-card flow (same create-card API). If a card with the same
++  // name appeared in the lane since the delete, the restored card gets a
++  // numbered "(restored)" name instead of overwriting it.
++  async function undoDelete() {
++    const notice = undoNotice();
++    if (!notice) {
++      return;
++    }
++    if (undoTimer) {
++      clearTimeout(undoTimer);
++      undoTimer = null;
++    }
++    setUndoNotice(null);
++    const restoredSuffix = t()("undo.restoredSuffix");
++    const takenNames = new Set(cards().map((c) => `${c.lane}/${c.name}`));
++    const restoredCards = [];
++    for (const snapshot of notice.cards) {
++      let name = snapshot.name;
++      let index = 2;
++      while (takenNames.has(`${snapshot.lane}/${name}`)) {
++        name = `${snapshot.name} (${restoredSuffix} ${index})`;
++        index++;
++      }
++      takenNames.add(`${snapshot.lane}/${name}`);
++      await fetch(`${api}/resource${board()}/${encodeURIComponent(snapshot.lane)}/${encodeURIComponent(name)}.md`, {
++        method: "POST",
++        mode: "cors",
++        headers: { "Content-Type": "application/json" },
++        body: JSON.stringify({ isFile: true, content: snapshot.content || "" }),
++      });
++      restoredCards.push({
++        lane: snapshot.lane,
++        name,
++        content: snapshot.content || "",
++        tags: snapshot.tags ? structuredClone(snapshot.tags) : [],
++        dueDate: snapshot.dueDate || "",
++        lastUpdated: new Date().toISOString(),
++        createdAt: new Date().toISOString(),
++      });
++    }
++    const newCards = structuredClone(cards());
++    for (const restored of restoredCards) {
++      newCards.unshift(restored);
++    }
++    setCards(newCards);
++  }
++
+   function deleteCard(card) {
++    const deletedSnapshot = structuredClone(card);
+     const newCards = structuredClone(cards());
+     fetch(`${api}/resource${board()}/${encodeURIComponent(card.lane)}/${encodeURIComponent(card.name)}.md`, {
+       method: "DELETE",
+@@ -357,6 +424,7 @@ function App() {
+       (cardToFind) => cardToFind.name !== card.name
+     );
+     setCards(cardsWithoutDeletedCard);
++    showUndoNotice([deletedSnapshot]);
+   }
+ 
+   // Dopame addition: copy a card (same content, tags and due date) under a
+@@ -599,6 +667,8 @@ function App() {
+     );
+     setCards(remainingCards);
+     clearSelection(); // Clear after delete since cards are gone
++    // Dopame addition: offer undo for the whole batch.
++    showUndoNotice(structuredClone(cardsToDelete));
+   }
+ 
+   async function bulkAddTags(tagName) {
+@@ -1586,6 +1656,18 @@ function App() {
+       <Show when={showHelpDialog()}>
+         <KeyboardNavigationDialog onClose={() => setShowHelpDialog(false)} t={t} />
+       </Show>
++      <Show when={undoNotice()}>
++        <div class="undo-toast" role="status">
++          <span>
++            {undoNotice().cards.length !== 1
++              ? t()("undo.cardDeleted_plural", { count: undoNotice().cards.length })
++              : t()("undo.cardDeleted")}
++          </span>
++          <button type="button" onClick={undoDelete}>
++            {t()("undo.undo")}
++          </button>
++        </div>
++      </Show>
+     </div>
+   );
+ }
+diff --git a/frontend/src/i18n/locales/en.js b/frontend/src/i18n/locales/en.js
+index 56e69db..feb709d 100644
+--- a/frontend/src/i18n/locales/en.js
++++ b/frontend/src/i18n/locales/en.js
+@@ -13,6 +13,7 @@ export default {
+ 		themeDark: "Dark mode", themeLight: "Light mode", themeToggle: "Toggle theme",
+ 	},
+ 	stats: { total: "Cards", overdue: "Overdue", dueToday: "Due today" },
++	undo: { cardDeleted: "Card deleted", cardDeleted_plural: "{{count}} cards deleted", undo: "Undo", restoredSuffix: "restored" },
+ 	card: { due: "Due {{date}}" },
+ 	cardName: { rename: "Rename", delete: "Delete", showOptions: "Show options", duplicate: "Duplicate", copySuffix: "copy", moveTo: "Move to" },
+ 	laneName: { rename: "Rename", deleteCard: "Delete card", deleteLane: "Delete lane", createCard: "Create card", showOptions: "Show options" },
+diff --git a/frontend/src/i18n/locales/es.js b/frontend/src/i18n/locales/es.js
+index 18f2afc..e9ea920 100644
+--- a/frontend/src/i18n/locales/es.js
++++ b/frontend/src/i18n/locales/es.js
+@@ -13,6 +13,7 @@ export default {
+ 		themeDark: "Modo oscuro", themeLight: "Modo claro", themeToggle: "Cambiar tema",
+ 	},
+ 	stats: { total: "Tarjetas", overdue: "Vencidas", dueToday: "Vencen hoy" },
++	undo: { cardDeleted: "Tarjeta eliminada", cardDeleted_plural: "{{count}} tarjetas eliminadas", undo: "Deshacer", restoredSuffix: "restaurada" },
+ 	card: { due: "Vencimiento {{date}}" },
+ 	cardName: { rename: "Renombrar", delete: "Eliminar", showOptions: "Mostrar opciones", duplicate: "Duplicar", copySuffix: "copia", moveTo: "Mover a" },
+ 	laneName: { rename: "Renombrar", deleteCard: "Eliminar tarjeta", deleteLane: "Eliminar columna", createCard: "Crear tarjeta", showOptions: "Mostrar opciones" },
+diff --git a/frontend/src/stylesheets/index.css b/frontend/src/stylesheets/index.css
+index a88eab1..dde6665 100644
+--- a/frontend/src/stylesheets/index.css
++++ b/frontend/src/stylesheets/index.css
+@@ -982,3 +982,21 @@ body.theme-dark {
+ .board-stats strong {
+   font-weight: 600;
+ }
++
++/* Dopame addition: undo-delete toast. */
++.undo-toast {
++  position: fixed;
++  left: 50%;
++  bottom: 24px;
++  transform: translateX(-50%);
++  display: flex;
++  align-items: center;
++  gap: 12px;
++  padding: 10px 16px;
++  background: var(--color-background-2);
++  color: var(--color-foreground);
++  border: 1px solid var(--color-background-4);
++  border-radius: 8px;
++  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
++  z-index: 1000;
++}

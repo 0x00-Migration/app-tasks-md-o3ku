@@ -6,21 +6,17 @@
   "type": "app",
   "id": "tasks-md",
   "label": "Tasks.md",
-  "entry": "index.html",
   // icon: a freedesktop icon name (application-x-executable, accessories-calculator …) or an .svg / .png in the project (like "icon.svg"),
   // copied into the package at build time.
   "icon": "icon.svg",
-  // backend: the Tasks.md API server (src/server.ts) is a native acde
-  // backend: a default export with a fetch() handler, using acde:backend
-  // for file storage under the app data dir. No Node/Bun: the 2.x runtime
-  // runs it on acde itself. lifetime "app" keeps one backend for the app
-  // (a page reload does not restart it); the page calls it same-origin.
-  "backend": { "entry": "src/server.ts", "lifetime": "app" },
+  // backend: the Tasks.md Koa server (src/server.ts) serves the board data
+  // API on the app's private socket; the page calls it same-origin.
+  "backend": { "entry": "src/server.ts" },
   // actions: manager-callable functions (the +15 bonus). Declared here per
   // the player guide; the handlers live in upstream/frontend/src/App.jsx and
   // are registered through a dynamic import of acde:actions, which exists
-  // on acdev 2.x (on 0.1.3 the import fails gracefully and the app works
-  // normally).
+  // on acdev 1.2.3 (verified in its SDK) — the handlers load and the app
+  // works normally.
   "actions": [
     {
       "name": "create_lane",
